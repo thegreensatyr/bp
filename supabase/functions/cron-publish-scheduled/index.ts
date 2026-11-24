@@ -128,7 +128,8 @@ Deno.serve(async (req: Request) => {
         ? (allAccounts || []).filter((a: any) => draft.target_platforms.includes(a.platform))
         : (allAccounts || []);
       if (!accounts || accounts.length === 0) {
-        await svc.from("drafts").update({ publish_error: "no_connected_accounts" }).eq("id", draft.id);
+        // No account to post through: retrying every 5 minutes can't fix this, so hand it back as a draft with the reason.
+        await svc.from("drafts").update({ publish_error: "no_connected_accounts", status: "draft" }).eq("id", draft.id);
         summary.push({ draft_id: draft.id, error: "no_connected_accounts" });
         continue;
       }

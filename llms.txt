@@ -8,9 +8,10 @@
 - [Help](https://brandparent.app/help): setup steps, connecting accounts, media limits
 
 ## Platforms (November 2026)
-- Live: Bluesky, Tumblr, Discord
+- Live: Bluesky, Tumblr, Discord, LinkedIn
+- Facebook and Instagram: live for approved accounts; open to everyone after Meta's app review
 - TikTok: connects; posts stay private until TikTok approves the app
-- Coming soon: Facebook and Instagram (waiting on Meta's review), LinkedIn, Pinterest
+- Coming soon: Pinterest
 
 ## Pricing
 - Founding Member: $97 one-time, lifetime access, 50 spots, 14-day refund

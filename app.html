@@ -119,6 +119,9 @@
   .cal-day .t{font-size:.9rem;color:var(--ink-soft)}
   .cal-day .tag{margin-left:auto;font-size:.72rem;font-weight:700;padding:3px 10px;border-radius:999px;color:#fff;flex-shrink:0}
   .cal-empty{color:var(--muted);font-size:.9rem;padding:8px 2px}
+  .cal-day{flex-wrap:wrap}
+  .cal-warn{flex-basis:100%;font-size:.8rem;font-weight:600;color:#c0392b;background:rgba(192,57,43,.10);border-radius:8px;padding:6px 10px;margin-top:4px}
+  .cal-h{font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:20px 2px 8px}
 
   .demo-note{max-width:880px;margin:0 auto 20px;font-size:.8rem;color:var(--muted);background:var(--paper);border:1px dashed var(--line);border-radius:10px;padding:10px 16px}
   .empty-state{max-width:520px;margin:60px auto;text-align:center}
@@ -895,9 +898,12 @@
         <div class="section-head"><span class="step-n">+</span> Connect a platform</div>
         <div class="connect-grid">
           <div class="card connect-card">
-            <h3>Facebook &amp; Instagram <span class="bp-soon">Coming soon</span></h3>
-            <p class="field-help">One Facebook Page (and its linked Instagram) per brand. Meta is reviewing BrandParent now — we'll switch this on for everyone the moment they approve.</p>
-            <p style="font-size:.78rem;color:var(--muted);margin-top:12px" id="conn-dev-note">Already set up as a Meta tester for BrandParent? <a href="#" onclick="connectMeta();return false;" style="color:var(--brand-text,var(--brand));font-weight:700">Connect anyway</a></p>
+            <h3>Facebook &amp; Instagram</h3>
+            <p class="field-help">One Facebook Page (and its linked Instagram professional account) per brand. Instagram posts need a photo or video.</p>
+            <div class="comp-actions">
+              <button class="btn btn-brand" id="connect-meta-btn" onclick="connectMeta()">Connect Facebook &amp; Instagram</button>
+            </div>
+            <p style="font-size:.78rem;color:var(--muted);margin-top:12px" id="conn-dev-note">Meta is reviewing BrandParent now. Until they approve, this works only for accounts Meta has approved as testers.</p>
           </div>
 
           <div class="card connect-card">
@@ -2937,17 +2943,51 @@ async function loadDrafts() {
   renderCal();
 }
 
+// Turns a stored publish_error ("platform: message | platform: message") into short plain lines.
+const PLATFORM_LABELS = { facebook:'Facebook', instagram:'Instagram', bluesky:'Bluesky', linkedin:'LinkedIn', tiktok:'TikTok', pinterest:'Pinterest', tumblr:'Tumblr', discord:'Discord', mastodon:'Mastodon' };
+function friendlyPublishError(raw) {
+  return String(raw || '').split(' | ').filter(Boolean).map(part => {
+    if (part.trim() === 'no_connected_accounts') return 'No account is connected for the platforms you picked. Connect one, then schedule it again.';
+    const i = part.indexOf(':');
+    const key = i > 0 ? part.slice(0, i).trim().toLowerCase() : '';
+    const name = PLATFORM_LABELS[key] || '';
+    let msg = (name ? part.slice(i + 1) : part).replace(/^\s*(Error:\s*)?/, '');
+    if (/unaudited_client/.test(msg)) msg = 'posts must be set to "Only me" until TikTok approves BrandParent.';
+    else if (/token|expired|unauthori[sz]ed|\b401\b|reconnect/i.test(msg)) msg = 'reconnect this account, then try again.';
+    else {
+      msg = msg.replace(/^[a-z0-9_]+:\s*/i, '');
+      const inner = msg.match(/"message"\s*:\s*"([^"]+)"/);
+      if (inner) msg = inner[1];
+    }
+    if (msg.length > 140) msg = msg.slice(0, 140) + '…';
+    return (name ? name + ': ' : '') + msg;
+  });
+}
+function calRow(d, when) {
+  const warn = d.publish_error ? friendlyPublishError(d.publish_error).map(l => `<span class="cal-warn">${escapeHtml(l)}</span>`).join('') : '';
+  return `
+    <div class="cal-day">
+      <span class="d">${when}</span>
+      <span class="t">${escapeHtml(d.content.length > 70 ? d.content.slice(0,70)+'…' : d.content)}</span>
+      <span class="tag" style="background:${active.color}">${(active.icon_initials||'').toUpperCase()}</span>
+      ${warn}
+    </div>`;
+}
 function renderCal() {
   document.getElementById('cal-brand').textContent = active.name;
   const list = document.getElementById('cal-list');
+  const fmt = t => new Date(t).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
   const scheduled = drafts.filter(d => d.status === 'scheduled');
-  if (!scheduled.length) { list.innerHTML = '<p class="cal-empty">Nothing scheduled.</p>'; return; }
-  list.innerHTML = scheduled.map(d => `
-    <div class="cal-day">
-      <span class="d">${d.scheduled_for ? new Date(d.scheduled_for).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}) : 'No date'}</span>
-      <span class="t">${escapeHtml(d.content.length > 70 ? d.content.slice(0,70)+'…' : d.content)}</span>
-      <span class="tag" style="background:${active.color}">${(active.icon_initials||'').toUpperCase()}</span>
-    </div>`).join('');
+  // Posts that went out with a problem, or came back from the schedule, in the last 14 days.
+  const cutoff = Date.now() - 14 * 864e5;
+  const attention = drafts.filter(d => d.publish_error && d.status !== 'scheduled' && Date.parse(d.updated_at || d.created_at) > cutoff);
+  let html = scheduled.length
+    ? scheduled.map(d => calRow(d, d.scheduled_for ? fmt(d.scheduled_for) : 'No date')).join('')
+    : '<p class="cal-empty">Nothing scheduled.</p>';
+  if (attention.length) {
+    html += '<div class="cal-h">Needs attention</div>' + attention.map(d => calRow(d, d.status === 'published' ? 'Partly posted' : 'Not posted')).join('');
+  }
+  list.innerHTML = html;
 }
 
 // ---- Bleed Check matcher ----

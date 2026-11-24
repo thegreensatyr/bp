@@ -301,7 +301,7 @@ async function publishToBlueskyVideo(handle: string, appPassword: string, conten
 // ------------------------------------------------------------------ LinkedIn (not live: no client id yet)
 
 export async function publishToLinkedIn(personUrn: string, token: string, content: string, plan: MediaPlan, media: DraftMedia): Promise<PublishResult> {
-  const baseHeaders = { "Authorization": `Bearer ${token}`, "LinkedIn-Version": "202401", "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" };
+  const baseHeaders = { "Authorization": `Bearer ${token}`, "LinkedIn-Version": "202605", "X-Restli-Protocol-Version": "2.0.0", "Content-Type": "application/json" };
   let mediaBlock: Record<string, unknown> | undefined;
   if (plan.use === "images") {
     const initResp = await fetch("https://api.linkedin.com/rest/images?action=initializeUpload", {
