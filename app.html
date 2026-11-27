@@ -3255,7 +3255,8 @@ async function publishNow() {
 
     const lines = Object.entries(data.results || {}).map(([platform, r]) => {
       const label = PLATFORM_LABEL[platform] || platform;
-      if (!r.ok) return `${r.skipped ? '– ' + label + ' skipped' : '✗ ' + label}: ${String(r.error || '').replace(/^Error:\s*/, '').replace(/^[a-z]+_[a-z_]+:\s*/, '')}`;
+      if (!r.ok && !r.skipped) return '✗ ' + (friendlyPublishError(platform + ': ' + String(r.error || ''))[0] || label);
+      if (!r.ok) return `– ${label} skipped: ${String(r.error || '').replace(/^Error:\s*/, '').replace(/^[a-z]+_[a-z_]+:\s*/, '')}`;
       if (platform === 'tiktok') return `✓ ${label}: sent to TikTok` + (r.note ? ' — ' + r.note : ' — live on your profile.');
       if (platform === 'discord') return `✓ ${label}: posted` + (r.note ? ' — ' + r.note : '');
       return `✓ ${label}: posted (${r.post_id})`;
@@ -3504,6 +3505,8 @@ function renderPublishTargets() {
 // consent text, and Publish blocked until everything required is chosen.
 let ttInfo = null, ttInfoFor = null, ttLoading = false, ttLastProblem = '';
 const TT_PRIVACY_LABEL = { PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends (followers you follow back)', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' };
+// Until TikTok's Direct Post audit passes, TikTok rejects anything but "Only me". Flip to true once approved.
+const TT_AUDITED = false;
 
 function ttSelected() { return !!document.querySelector('.publish-target-cb[value="tiktok"]:checked'); }
 function ttIsVideo() { return !!composerMedia().vid; }
@@ -3548,10 +3551,12 @@ async function ttLoadCreator() {
 function ttFillPrivacy() {
   const sel = document.getElementById('tt-privacy');
   const prev = sel.value;
-  const opts = (ttInfo && ttInfo.privacy_level_options && ttInfo.privacy_level_options.length) ? ttInfo.privacy_level_options : [];
+  let opts = (ttInfo && ttInfo.privacy_level_options && ttInfo.privacy_level_options.length) ? ttInfo.privacy_level_options : [];
+  const privateOnly = !TT_AUDITED && opts.includes('SELF_ONLY');
+  if (privateOnly) opts = ['SELF_ONLY'];
   sel.innerHTML = '<option value="" disabled>Select who can see this post…</option>' +
-    opts.map(o => '<option value="' + o + '">' + escapeHtml(TT_PRIVACY_LABEL[o] || o) + '</option>').join('');
-  sel.value = opts.includes(prev) ? prev : '';
+    opts.map(o => '<option value="' + o + '">' + escapeHtml(privateOnly ? 'Only me (until TikTok approves BrandParent)' : (TT_PRIVACY_LABEL[o] || o)) + '</option>').join('');
+  sel.value = privateOnly ? 'SELF_ONLY' : (opts.includes(prev) ? prev : '');
   if (!sel.value) sel.selectedIndex = 0;
 }
 
