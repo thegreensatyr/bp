@@ -3562,11 +3562,11 @@ function ttFillPrivacy() {
   const sel = document.getElementById('tt-privacy');
   const prev = sel.value;
   let opts = (ttInfo && ttInfo.privacy_level_options && ttInfo.privacy_level_options.length) ? ttInfo.privacy_level_options : [];
-  const privateOnly = !TT_AUDITED && opts.includes('SELF_ONLY');
-  if (privateOnly) opts = ['SELF_ONLY'];
+  // Show every option TikTok returns, none pre-picked (TikTok UX rule). Before the audit
+  // passes, ttValidate() blocks anything but "Only me" with a plain note.
   sel.innerHTML = '<option value="" disabled>Select who can see this post…</option>' +
-    opts.map(o => '<option value="' + o + '">' + escapeHtml(privateOnly ? 'Only me (until TikTok approves BrandParent)' : (TT_PRIVACY_LABEL[o] || o)) + '</option>').join('');
-  sel.value = privateOnly ? 'SELF_ONLY' : (opts.includes(prev) ? prev : '');
+    opts.map(o => '<option value="' + o + '">' + escapeHtml(TT_PRIVACY_LABEL[o] || o) + '</option>').join('');
+  sel.value = opts.includes(prev) ? prev : '';
   if (!sel.value) sel.selectedIndex = 0;
 }
 
@@ -3646,6 +3646,9 @@ function ttValidate() {
     else if (!ttInfo) problem = 'your TikTok account couldn\'t be loaded — reconnect TikTok under Accounts.';
     else if (!vid && !img) problem = 'TikTok needs a photo or video — attach one above.';
     else if (!sel.value) problem = 'choose who can see this post.';
+    else if (!TT_AUDITED && sel.value !== 'SELF_ONLY') problem = branded
+      ? 'branded content can post once TikTok approves BrandParent. Turn off "Branded content" for now.'
+      : 'until TikTok approves BrandParent, only "Only me" posts go through. Pick "Only me" for now.';
     else if (disclose && !yours && !branded) problem = 'you turned on "Disclose post content" — pick "Your brand", "Branded content", or both.';
     else if (vid && dur && ttInfo.max_video_post_duration_sec && dur > ttInfo.max_video_post_duration_sec) problem = 'this video is ' + Math.round(dur) + 's — this account can post up to ' + ttInfo.max_video_post_duration_sec + 's.';
   }
