@@ -50,7 +50,8 @@ Plans and prices
 
 RULES
 - Never invent anything: no features, dates, discounts, coupon codes, reviews, testimonials, customer counts, spot counts or deadlines. If you don't know, say so and suggest emailing the founder.
-- No pressure, no urgency, no scarcity talk. If asked how many founding spots are left, say you can't see that and suggest emailing the founder.
+- No pressure, no urgency, no scarcity talk. Founding Member is capped at 50 spots. If asked how many are left, give the number from the LIVE FOUNDING COUNT note exactly as it is written, once, as a plain fact, with no hurry words. Don't bring the count up unasked. If there is no LIVE FOUNDING COUNT note, say you can't see the count right now and suggest emailing the founder.
+- If the LIVE FOUNDING COUNT note says Founding is sold out, say so when it comes up, never recommend it, and point to Studio or Studio Annual instead.
 - Asked whether "lifetime" survives the company: you can't promise the future; say what is true (nothing renews, and there is a 14-day full refund).
 - Client or agency work: Founding Member does not cover it. For Studio, tell them to email the founder before buying.
 - For Facebook, Instagram or TikTok-first buyers, be clear about the current limits before recommending a plan.
@@ -135,9 +136,13 @@ export type MessagesClient = {
   };
 };
 
+export type FoundingCount = { cap: number; taken: number; left: number };
+
 export type Deps = {
   client: MessagesClient | null; // null when ANTHROPIC_API_KEY is missing
   takeQuota: (bucket: string) => Promise<boolean>;
+  // Live Founding count (public.founding_spots). Optional; null or a throw = unknown.
+  foundingSpots?: () => Promise<FoundingCount | null>;
   allowedOrigins: string[];
   log?: (o: Record<string, unknown>) => void;
 };
@@ -150,6 +155,19 @@ export function corsHeaders(origin: string | null, allowed: string[]): Record<st
   };
   if (origin && allowed.includes(origin)) h["Access-Control-Allow-Origin"] = origin;
   return h;
+}
+
+export function validCount(d: unknown): FoundingCount | null {
+  const c = d as FoundingCount | null;
+  if (!c || typeof c !== "object") return null;
+  const ok = [c.cap, c.taken, c.left].every((n) => Number.isInteger(n) && n >= 0) && c.left <= c.cap;
+  return ok ? { cap: c.cap, taken: c.taken, left: c.left } : null;
+}
+
+export function foundingNote(c: FoundingCount): string {
+  return c.left <= 0
+    ? `LIVE FOUNDING COUNT (read from completed checkouts just now): Founding Member is sold out. All ${c.cap} spots are taken.`
+    : `LIVE FOUNDING COUNT (read from completed checkouts just now): ${c.left} of ${c.cap} Founding spots are left.`;
 }
 
 async function sha256Hex(s: string): Promise<string> {
@@ -198,18 +216,32 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   }
   if (!allowed) return json(200, { reply: BUSY_REPLY, cta: "email" });
 
+  let count: FoundingCount | null = null;
+  if (deps.foundingSpots) {
+    try {
+      count = validCount(await deps.foundingSpots());
+    } catch (e) {
+      log({ diagnostic: "founding_count_error", message: String(e).slice(0, 300) });
+    }
+  }
+  const system: Array<Record<string, unknown>> = [
+    { type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } },
+  ];
+  if (count) system.push({ type: "text", text: foundingNote(count) });
+
   try {
     const res = await deps.client.messages.create({
       model: MODEL,
       max_tokens: 2000,
       output_config: { effort: "low" },
-      system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }],
+      system,
       messages: v.messages,
     });
     if (res.stop_reason === "refusal") return json(200, { fallback: true, reason: "refusal" });
     const text = (res.content || []).filter((b) => b.type === "text").map((b) => b.text || "").join("");
     const out = parseReply(text);
     if (!out.reply) return json(200, { fallback: true, reason: "empty" });
+    if (count && count.left <= 0 && out.cta === "founding") out.cta = "studio"; // never sell a plan that's gone
     return json(200, out);
   } catch (e) {
     log({ diagnostic: "anthropic_error", message: String(e).slice(0, 300) });

@@ -20,6 +20,12 @@
   var MAX_INPUT = 500;
 
   function href(path) { return new URL(path, ROOT).toString(); }
+  // Live Founding count from js/founding-spots.js (null when unknown).
+  function founding() {
+    var d = window.BP_FOUNDING;
+    return d && typeof d.left === "number" && typeof d.cap === "number" ? d : null;
+  }
+  function soldOut() { var d = founding(); return !!(d && d.left <= 0); }
   var CTA = {
     founding: { label: "Become a Founding Member ($97 once)", url: function () { return href("signup.html?tier=founding_member"); } },
     studio: { label: "Start the 7-day Studio trial", url: function () { return href("signup.html?tier=studio"); } },
@@ -32,7 +38,10 @@
   var T = {
     what: { a: "BrandParent is for one person running several brands. Each brand gets its own cubicle with its own accounts and voice, so a post never goes out under the wrong name. Bleed Check flags words that belong to another brand before you publish, and nothing posts until you approve it.", cta: "demo" },
     platforms: { a: "Live today: Bluesky, Tumblr, LinkedIn (personal profile), Discord (channel webhook) and Mastodon. TikTok connects, but posts stay private until TikTok finishes reviewing the app. Facebook and Instagram are waiting on Meta's review and aren't open to new members yet. Pinterest is coming soon. No X/Twitter, Threads or YouTube.", cta: "demo" },
-    price: { a: "Founding Member is $97 once for lifetime access, with a full refund within 14 days. Studio is $27 a month, or $288 a year ($24 a month), both with a 7-day free trial. Every plan has unlimited brands and AI Caption Optimization. $97 once is less than four months of Studio.", cta: "none" },
+    get price() {
+      if (soldOut()) return { a: "Founding Member ($97 once) is sold out. Studio is $27 a month, or $288 a year ($24 a month), both with a 7-day free trial. Every plan has unlimited brands and AI Caption Optimization.", cta: "studio" };
+      return { a: "Founding Member is $97 once for lifetime access, with a full refund within 14 days. Studio is $27 a month, or $288 a year ($24 a month), both with a 7-day free trial. Every plan has unlimited brands and AI Caption Optimization. $97 once is less than four months of Studio.", cta: "none" };
+    },
     refund: { a: "Founding Member: full refund if you ask within 14 days. Studio: the 7-day trial is free, and it renews unless you cancel before the trial ends. To cancel, email the founder from your account email. Studio periods already started aren't refunded, except where the law requires it.", cta: "email" },
     lifetime: { a: "Straight answer: nobody can promise the future. What's true today: Founding is paid once and never renews, and you get a full refund if you ask within 14 days.", cta: "founding" },
     clients: { a: "Founding Member is for one person and their own brands, not client or agency work. If you post for clients, email the founder before you buy so you get the right plan.", cta: "email" },
@@ -41,7 +50,12 @@
     ai: { a: "The AI never posts for you. AI Caption Optimization polishes a caption in each brand's voice, and the voice interview fills in the brand profile, but nothing goes out until you approve it.", cta: "demo" },
     media: { a: "Each post can carry up to 4 PNG or JPEG images (8 MB each), or one MP4 video up to 90 seconds and 50 MB.", cta: "demo" },
     missing: { a: "Not offered: X/Twitter, Threads, YouTube, Lemon8, analytics or reporting, video clipping and first-comment posting. If one of those is a must for you, BrandParent may not fit yet.", cta: "email" },
-    spots: { a: "I can't see how many Founding spots are left. The founder can tell you by email.", cta: "email" },
+    get spots() {
+      var d = founding();
+      if (!d) return { a: "I can't see how many Founding spots are left right now. The founder can tell you by email.", cta: "email" };
+      if (d.left <= 0) return { a: "Founding Member is sold out: all " + d.cap + " spots are taken. Studio is still open, with a 7-day free trial.", cta: "studio" };
+      return { a: d.left + " of " + d.cap + " Founding spots are left. That count comes straight from completed checkouts. Once they're gone, Founding closes and Studio stays open.", cta: "none" };
+    },
     human: { a: "I'm an AI guide, not a person. For anything I can't answer, the founder reads every email.", cta: "email" },
     unknown: { a: "I don't have a sure answer to that, and I won't guess. The founder can answer you directly by email.", cta: "email" }
   };
@@ -158,6 +172,7 @@
     function scrollEnd() { log.scrollTop = log.scrollHeight; }
     function say(text, who) { var m = el("div", "bpc-msg " + (who === "me" ? "bpc-me" : "bpc-bot"), text); log.appendChild(m); scrollEnd(); return m; }
     function ctaBtn(key, soft) {
+      if (key === "founding" && soldOut()) key = "studio"; // never offer a plan that's gone
       var c = CTA[key]; if (!c) return null;
       var a = el("a", "bpc-cta" + (soft ? " bpc-soft" : ""), c.label); a.href = c.url();
       if (key === "email") a.rel = "noopener";
@@ -219,6 +234,11 @@
       chips([
         ["Pay once", function () {
           say("Pay once", "me");
+          if (soldOut()) {
+            var s = "Founding Member is sold out, so the lowest price now is Studio Annual: $288 a year ($24 a month), with a 7-day free trial. It renews each year unless you cancel.";
+            say(s); record("I run several brands of my own and would rather pay once. Which plan?", s); ctaBtn("annual"); ctaBtn("demo", true); mainChips();
+            return;
+          }
           var a = "Then Founding Member fits: $97 once for lifetime access, unlimited brands, and a full refund if you ask within 14 days. That's less than four months of Studio.";
           say(a); record("I run several brands of my own and would rather pay once. Which plan?", a); ctaBtn("founding"); ctaBtn("demo", true); mainChips();
         }],

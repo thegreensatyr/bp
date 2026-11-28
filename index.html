@@ -278,7 +278,7 @@
       <a href="#pricing">Pricing</a>
     </div>
     <a href="login.html" style="margin-right:16px">Log in</a>
-      <a class="btn btn-coral" href="signup.html?tier=founding_member"><span class="nav-cta-long">Become a Founding Member</span><span class="nav-cta-short">Join · $97</span></a>
+      <a class="btn btn-coral" href="signup.html?tier=founding_member" data-fs-soldout="Try Studio free"><span class="nav-cta-long">Become a Founding Member</span><span class="nav-cta-short">Join · $97</span></a>
   </div>
 </nav>
 
@@ -293,7 +293,7 @@
       <a class="btn btn-coral" href="signup.html?tier=founding_member">Become a Founding Member</a>
       <a class='btn btn-ghost' href='demo.html'>Try the live demo →</a>
     </div>
-    <p class="hero-note">Founding Member: $97 lifetime access — only 50 spots.</p>
+    <p class="hero-note">Founding Member: $97 lifetime access — <span data-fs="note">only 50 spots</span>.</p>
   </div>
 </header>
 
@@ -458,7 +458,7 @@
         <span class="flag">Founding Member</span>
         <h3>Founding</h3>
         <div class="price">$97</div>
-        <div class="per">one-time · lifetime access · only 50 spots · 14-day refund</div>
+        <div class="per">one-time · lifetime access · <span data-fs="note">only 50 spots</span> · 14-day refund</div>
         <p class="license-note" style="font-size:.78rem;line-height:1.4;color:var(--muted);margin:-12px 0 18px">Founding lifetime access is for one person managing their own brands. Client and agency use requires a separate plan.</p>
         <ul>
           <li>Unlimited brand cubicles</li>
@@ -528,7 +528,7 @@
     </form>
     <p class="wl-ok" id="wl-ok" role="status">✓ You're on the list. Watch your inbox for updates.</p>
     <p class="wl-err" id="wl-err" role="alert"></p>
-    <p class="wl-count">Prefer not to wait? <a href="signup.html?tier=founding_member" style="color:#fff;text-decoration:underline;">Become a founding member now →</a></p>
+    <p class="wl-count">Prefer not to wait? <a href="signup.html?tier=founding_member" data-fs-soldout="Founding is sold out. Try Studio free →" style="color:#fff;text-decoration:underline;">Become a founding member now →</a></p>
   </div>
 </section>
 
@@ -569,6 +569,7 @@ async function joinWaitlist(e){
   document.getElementById('wl-ok').style.display = 'block';
 }
 </script>
+<script src="js/founding-spots.js" defer></script>
 <script src="js/closer.js" defer></script>
 </body>
 </html>

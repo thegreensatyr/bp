@@ -1443,6 +1443,16 @@ async function startCheckout() {
     body: { tier: paywallTier, billing: paywallBilling }
   });
 
+  if (error && paywallTier === 'founding_member') {
+    let code = null;
+    try { if (error.context && typeof error.context.json === 'function') code = (await error.context.clone().json()).error; } catch (e) { /* not JSON */ }
+    if (code === 'founding_sold_out') {
+      setPaywallTier('studio');
+      msg.textContent = 'Founding Member is sold out (all 50 spots are taken). Nothing was charged. Studio is still open with a 7-day free trial.';
+      btn.disabled = false;
+      return;
+    }
+  }
   if (error || !data || !data.url) {
     msg.textContent = 'Could not start checkout: ' + (error ? error.message : 'no URL returned') + '. Try again in a moment.';
     btn.disabled = false;

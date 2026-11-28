@@ -83,6 +83,19 @@ Deno.serve(async (req) => {
     }
     const user = userData.user;
 
+    // 2026-11-28: close Founding at 50 real sales (public.founding_spots). Fails OPEN:
+    // if the count can't be read, the sale goes through rather than losing a buyer.
+    if (tier === "founding_member") {
+      const { data: spots, error: spotsErr } = await supabase.rpc("founding_spots");
+      if (spotsErr) console.error("founding_spots check failed (allowing sale):", spotsErr.message);
+      else if (spots && typeof spots.left === "number" && spots.left <= 0) {
+        return new Response(
+          JSON.stringify({ error: "founding_sold_out", message: "Founding Member is sold out. Studio is still open." }),
+          { status: 409, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+        );
+      }
+    }
+
     const stripe = new Stripe(stripeSecretKey, { apiVersion: "2024-06-20" });
 
     const origin = req.headers.get("origin") ?? "https://brandparent.app";
@@ -118,6 +131,9 @@ Deno.serve(async (req) => {
           : undefined,
       payment_intent_data:
         tier === "founding_member" ? { metadata: { user_id: user.id, tier } } : undefined,
+      // Founding checkout links expire after 31 minutes (Stripe's floor is 30) instead of
+      // the default 24 hours, so a page opened before the 50th sale can't be paid much later.
+      expires_at: tier === "founding_member" ? Math.floor(Date.now() / 1000) + 31 * 60 : undefined,
       success_url: `${origin}/app.html?checkout=success`,
       cancel_url: `${origin}/signup.html?checkout=cancelled`,
     });

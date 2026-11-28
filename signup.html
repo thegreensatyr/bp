@@ -63,6 +63,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
   <script src="js/supabase-client.js"></script>
+  <script src="js/founding-spots.js"></script>
   <script>
     // Which tier this visitor picked on the pricing page — defaults to founding_member
     // if no ?tier= param is present (e.g. someone lands here directly).
@@ -79,6 +80,39 @@
         ? '$24/month, billed $288 yearly · 7-day free trial · cancel anytime.'
         : '$27/month · 7-day free trial · cancel anytime.';
       var fln=document.getElementById('founding-license-note'); if(fln) fln.style.display='none';
+    }
+
+    // Founding is capped at 50. If the live count says it's gone, say so plainly and
+    // point to Studio before anyone makes an account for a plan they can't buy.
+    // If the count can't be read, signup carries on (checkout re-checks on the server).
+    function showFoundingSoldOut() {
+      document.getElementById('signup-h1').textContent = 'Founding Member is sold out';
+      document.getElementById('signup-sub').textContent = 'All 50 Founding spots are taken. Studio is still open: $27/month with a 7-day free trial.';
+      var fln = document.getElementById('founding-license-note'); if (fln) fln.style.display = 'none';
+      var form = document.getElementById('signup-form');
+      var box = document.getElementById('soldout-box');
+      if (!box) {
+        box = document.createElement('p');
+        box.id = 'soldout-box';
+        box.innerHTML = '<a class="btn" href="signup.html?tier=studio" style="display:block;text-align:center;text-decoration:none">Start a Studio trial instead</a>';
+        form.parentNode.insertBefore(box, form);
+      }
+      form.style.display = 'none';
+    }
+    if (TIER === 'founding_member') {
+      window.addEventListener('bp:founding', function (e) {
+        if (e.detail && e.detail.left <= 0) showFoundingSoldOut();
+      });
+    }
+
+    async function checkoutErrorCode(error) {
+      try {
+        if (error && error.context && typeof error.context.json === 'function') {
+          const body = await error.context.clone().json();
+          return body && body.error;
+        }
+      } catch (e) { /* not JSON */ }
+      return null;
     }
 
     // Have I Been Pwned — k-anonymity password check. We only ever send the
@@ -165,6 +199,15 @@
       const { data, error } = await sb.functions.invoke('create-checkout-session', {
         body: { tier: TIER, billing: BILLING }
       });
+
+      if (error && TIER === 'founding_member' && (await checkoutErrorCode(error)) === 'founding_sold_out') {
+        // The last spot went while this person was signing up. Their account exists;
+        // nothing was charged. Send them to Studio from their dashboard.
+        msg.className = 'msg err';
+        msg.textContent = 'Sorry, the last Founding spot just went. Nothing was charged. Your account is ready, and you can start a Studio trial from your dashboard.';
+        setTimeout(() => { window.location.href = 'app.html'; }, 4000);
+        return;
+      }
 
       if (error || !data || !data.url) {
         msg.className = 'msg err';

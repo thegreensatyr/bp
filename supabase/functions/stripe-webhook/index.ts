@@ -174,6 +174,23 @@ Deno.serve(async (req) => {
         break;
       }
 
+      case "charge.refunded": {
+        // 2026-11-28: a FULL refund of a Founding Member purchase frees their spot in the
+        // 50-spot counter (public.founding_spots) and ends their access. Partial refunds
+        // change nothing. Needs "charge.refunded" ticked on this endpoint in Stripe.
+        const charge = event.data.object as Stripe.Charge;
+        if (!charge.refunded || !charge.payment_intent) break;
+        const pi = await stripe.paymentIntents.retrieve(charge.payment_intent as string);
+        const userId = pi.metadata?.user_id;
+        if (!userId || pi.metadata?.tier !== "founding_member") break;
+        await supabase
+          .from("profiles")
+          .update({ subscription_status: "canceled" })
+          .eq("id", userId)
+          .eq("subscription_tier", "founding_member");
+        break;
+      }
+
       default:
         // Not an event we act on — acknowledge and move on.
         break;

@@ -5,7 +5,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import Anthropic from "npm:@anthropic-ai/sdk@1.14.0";
-import { handle } from "./core.ts";
+import { type FoundingCount, handle } from "./core.ts";
 
 const ANTHROPIC_WORKSPACE_ID = "wrkspc_01Fh9wbiwS4aY3ZvNdqM9FrY"; // same as optimize-caption
 
@@ -50,11 +50,22 @@ async function takeQuota(bucket: string): Promise<boolean> {
   return data === true;
 }
 
+// Live Founding count. Short timeout: if it's slow, the chat answers without it.
+async function foundingSpots(): Promise<FoundingCount | null> {
+  const read = admin.rpc("founding_spots").then(({ data, error }) => {
+    if (error) throw new Error(error.message);
+    return data as FoundingCount;
+  });
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 2_000));
+  return await Promise.race([read, timeout]);
+}
+
 Deno.serve((req) =>
   handle(req, {
     // deno-lint-ignore no-explicit-any
     client: client as any,
     takeQuota,
+    foundingSpots,
     allowedOrigins,
     log: (o) => console.error(JSON.stringify(o)),
   })
