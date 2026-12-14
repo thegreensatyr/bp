@@ -261,6 +261,86 @@ Deno.test("tiktok: 2 uploaded images -> both staged to tiktok-media and sent as 
   assert(init.source_info.photo_images.every((u: string) => u.startsWith("https://brandparent.app/tt-media/d1/")));
 });
 
+Deno.test("tiktok: sends the creator's own Title (video) and records publish_id + status on the draft", async () => {
+  const mp4 = fakeMp4(20, { mdatBytes: 3000 });
+  const r = await run({ content: "Long caption text for the post", media: [vidItem("v.mp4", mp4.length)], platform_options: { tiktok: { privacy_level: "SELF_ONLY", title: "  My own title  " } } }, { "v.mp4": mp4 }, [acct("tiktok")], ttRoutes([
+    ["video/init", () => json({ data: { publish_id: "p9", upload_url: "https://upload.tiktok.test/u" }, error: { code: "ok" } })],
+    ["upload.tiktok.test", () => new Response(null, { status: 201 })],
+  ]));
+  assert(r.results.tiktok.ok, r.results.tiktok.error);
+  assertEquals(bodyOf(r.calls, "video/init").post_info.title, "My own title");
+  const saved = r.svc.updates.map((u: any) => u.platform_options?.tiktok_publish).find(Boolean);
+  assertEquals(saved.publish_id, "p9");
+  assertEquals(saved.status, "PUBLISH_COMPLETE");
+  assertEquals(r.svc.updates.find((u: any) => u.platform_options?.tiktok_publish).platform_options.tiktok.privacy_level, "SELF_ONLY");
+});
+
+Deno.test("tiktok: no saved Title (older drafts) falls back to the post text; photo title is the first line, max 90", async () => {
+  const j = await jpeg(500, 500);
+  const long = "L".repeat(120) + "\nsecond line";
+  const r = await run({ content: long, media: [imgItem("b.jpg", j.length)] }, { "b.jpg": j }, [acct("tiktok")], ttRoutes([
+    ["content/init", () => json({ data: { publish_id: "pp2" }, error: { code: "ok" } })],
+  ]));
+  assert(r.results.tiktok.ok, r.results.tiktok.error);
+  const init = bodyOf(r.calls, "content/init").post_info;
+  assertEquals(init.title, "L".repeat(90));
+  assertEquals(init.description, long);
+  const r2 = await run({ content: "caption", media: [imgItem("b.jpg", j.length)], platform_options: { tiktok: { privacy_level: "SELF_ONLY", title: "Photo title" } } }, { "b.jpg": j }, [acct("tiktok")], ttRoutes([
+    ["content/init", () => json({ data: { publish_id: "pp3" }, error: { code: "ok" } })],
+  ]));
+  assertEquals(bodyOf(r2.calls, "content/init").post_info.title, "Photo title");
+  assertEquals(bodyOf(r2.calls, "content/init").post_info.description, "caption");
+});
+
+Deno.test("tiktok: a video longer than the creator's max_video_post_duration_sec is refused before anything is uploaded", async () => {
+  const mp4 = fakeMp4(80, { mdatBytes: 3000 });
+  const routes = ttRoutes([["video/init", () => json({ data: { publish_id: "nope", upload_url: "https://upload.tiktok.test/u" }, error: { code: "ok" } })]]);
+  routes[0] = ["creator_info/query", () => json({ data: { privacy_level_options: ["SELF_ONLY"], max_video_post_duration_sec: 60 }, error: { code: "ok" } })];
+  const r = await run({ media: [vidItem("long.mp4", mp4.length)] }, { "long.mp4": mp4 }, [acct("tiktok")], routes);
+  assertEquals(r.results.tiktok.ok, false);
+  assertStringIncludes(r.results.tiktok.error!, "tiktok_duration_check_failed");
+  assertStringIncludes(r.results.tiktok.error!, "80s");
+  assertStringIncludes(r.results.tiktok.error!, "60s");
+  assertEquals(r.calls.some((c) => c.url.includes("video/init") || c.url.includes("upload.tiktok.test")), false);
+  // exactly at the limit is fine
+  const ok = await run({ media: [vidItem("ok.mp4", fakeMp4(60).length)] }, { "ok.mp4": fakeMp4(60) }, [acct("tiktok")], (() => {
+    const rr = ttRoutes([["video/init", () => json({ data: { publish_id: "p2", upload_url: "https://upload.tiktok.test/u" }, error: { code: "ok" } })], ["upload.tiktok.test", () => new Response(null, { status: 201 })]]);
+    rr[0] = ["creator_info/query", () => json({ data: { privacy_level_options: ["SELF_ONLY"], max_video_post_duration_sec: 60 }, error: { code: "ok" } })];
+    return rr;
+  })());
+  assert(ok.results.tiktok.ok, ok.results.tiktok.error);
+});
+
+Deno.test("tiktok: duration is also read from the file when the draft doesn't carry it (pasted video link)", async () => {
+  const mp4 = fakeMp4(80, { mdatBytes: 3000 });
+  const routes = ttRoutes([
+    ["video/init", () => json({ data: { publish_id: "nope", upload_url: "https://upload.tiktok.test/u" }, error: { code: "ok" } })],
+    ["https://cdn.test/clip.mp4", () => new Response(mp4, { status: 200, headers: { "content-type": "video/mp4" } })],
+  ]);
+  routes[0] = ["creator_info/query", () => json({ data: { privacy_level_options: ["SELF_ONLY"], max_video_post_duration_sec: 60 }, error: { code: "ok" } })];
+  const r = await run({ video_url: "https://cdn.test/clip.mp4" }, {}, [acct("tiktok")], routes);
+  assertEquals(r.results.tiktok.ok, false);
+  assertStringIncludes(r.results.tiktok.error!, "tiktok_duration_check_failed");
+  assertEquals(r.calls.some((c) => c.url.includes("video/init")), false);
+});
+
+Deno.test("tiktokPublishStatus: one status check; TikTok errors throw", async () => {
+  const { tiktokPublishStatus } = await import("./tiktok.ts");
+  let m = mockFetch([["status/fetch", () => json({ data: { status: "FAILED", fail_reason: "file_format_check_failed" }, error: { code: "ok" } })]]);
+  try {
+    const s = await tiktokPublishStatus("tok", "p1");
+    assertEquals(s.status, "FAILED");
+    assertEquals(s.fail_reason, "file_format_check_failed");
+    assertEquals(JSON.parse(m.calls[0].body as string), { publish_id: "p1" });
+  } finally { m.restore(); }
+  m = mockFetch([["status/fetch", () => json({ error: { code: "access_token_invalid" } }, 401)]]);
+  try {
+    let msg = "";
+    try { await tiktokPublishStatus("tok", "p1"); } catch (e) { msg = String(e); }
+    assertStringIncludes(msg, "tiktok_access_token_invalid");
+  } finally { m.restore(); }
+});
+
 // ------------------------------------------------------------ skips + summary
 
 Deno.test("video post: LinkedIn and Pinterest are skipped with a clear message; others still post", async () => {
