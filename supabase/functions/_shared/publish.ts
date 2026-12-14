@@ -396,7 +396,7 @@ export async function publishToMastodon(instance: string, token: string, content
 function tiktokMediaInput(plan: MediaPlan, media: DraftMedia): TikTokMediaInput | null {
   if (plan.use === "video") {
     const v = plan.video;
-    return { video: async () => ({ bytes: await media.bytes(v), contentType: v.mime || "video/mp4" }) };
+    return { video: async () => ({ bytes: await media.bytes(v), contentType: v.mime || "video/mp4" }), duration: v.duration };
   }
   if (plan.use === "images") {
     return {

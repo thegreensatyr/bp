@@ -57,6 +57,9 @@ verify_jwt = true
 [functions.tiktok-creator-info]
 verify_jwt = true
 
+[functions.tiktok-post-status]
+verify_jwt = true
+
 [functions.tiktok-oauth-callback]
 verify_jwt = false
 

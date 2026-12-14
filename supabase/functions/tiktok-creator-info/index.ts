@@ -39,6 +39,9 @@ Deno.serve(async (req: Request) => {
     return json({ ok: true, account_name: acct.external_account_name, ...info });
   } catch (e) {
     const msg = String((e as Error)?.message || e);
-    return json({ error: "tiktok_error", message: msg.replace(/^tiktok_[a-z_]+:\s*/, "") }, 502);
+    // Pass TikTok's error code along (e.g. spam_risk_too_many_posts) so the app can tell
+    // "can't post right now, try again later" apart from "reconnect TikTok".
+    const code = msg.match(/^tiktok_([a-z_]+):/)?.[1] || "";
+    return json({ error: "tiktok_error", code, message: msg.replace(/^tiktok_[a-z_]+:\s*/, "") }, 502);
   }
 });

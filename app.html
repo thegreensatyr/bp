@@ -264,6 +264,16 @@
   .tt-consent a{color:var(--brand)}
   .tt-warn{font-size:.8rem;font-weight:600;color:#c0392b;margin-top:8px}
   .tt-note{font-size:.76rem;color:var(--muted);margin-top:6px}
+  .tt-panel input[type=text]{width:100%}
+  .tt-switch{position:relative;display:flex;align-items:center;gap:10px;text-transform:none;font-weight:600;font-size:.86rem;color:var(--ink);margin:4px 0;letter-spacing:0;cursor:pointer}
+  .tt-switch input{position:absolute;opacity:0;width:1px;height:1px;margin:0}
+  .tt-switch .tt-track{position:relative;flex:0 0 40px;width:40px;height:22px;border-radius:999px;background:#c4c4c4;transition:background .15s}
+  .tt-switch .tt-track::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .15s}
+  .tt-switch input:checked + .tt-track{background:var(--brand)}
+  .tt-switch input:checked + .tt-track::after{transform:translateX(18px)}
+  .tt-switch input:focus-visible + .tt-track{outline:2px solid var(--teal-deep);outline-offset:2px}
+  .btn.tt-blocked{opacity:.55;cursor:not-allowed}
+  .btn.tt-blocked:hover{transform:none;filter:none}
   .theme-live-note{display:none;margin-top:10px;font-size:.8rem;font-weight:600;color:var(--ink);background:var(--brand-soft);border-radius:8px;padding:8px 12px}
   .theme-live-note.show{display:block}
   .bg-thumb{width:120px;height:72px;border-radius:10px;border:1.5px solid var(--line);background:var(--cream) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:.72rem;color:var(--muted);flex-shrink:0}
@@ -594,7 +604,7 @@
               <div id="discord-limit-warn" style="display:none;margin-top:8px;font-size:.8rem;font-weight:600;color:var(--muted)"></div>
 
               <div class="step-label"><span class="step-n">2</span> Write it <span class="step-hint">Bleed Check watches as you type</span></div>
-              <textarea id="draft" placeholder="Write for this brand… the Bleed Check watches as you type." oninput="runBleedCheck('typing'); checkBlueskyLimit()"></textarea>
+              <textarea id="draft" placeholder="Write for this brand… the Bleed Check watches as you type." oninput="runBleedCheck('typing'); checkBlueskyLimit(); ttPrefillTitle()"></textarea>
 
               <!-- Bleed Check sits directly under the editor so results never land off-screen -->
               <div class="bleed-box" id="bleed-box">
@@ -641,8 +651,12 @@
               <div class="tt-panel" id="tt-panel" style="display:none">
                 <div class="tt-head"><span class="tt-badge">TikTok</span><span id="tt-creator">Loading your TikTok account…</span></div>
                 <div id="tt-body">
+                  <label for="tt-title">Title</label>
+                  <input type="text" id="tt-title" maxlength="2200" placeholder="Add a title for TikTok" oninput="ttTitleEdited = true">
+                  <div class="tt-note" id="tt-title-note"></div>
                   <label>Who can see this post</label>
                   <select id="tt-privacy" onchange="ttValidate()"></select>
+                  <div class="tt-note" id="tt-brand-private-note" style="display:none">Branded content visibility cannot be set to private.</div>
                   <label>Allow viewers to</label>
                   <div class="tt-row">
                     <label class="tt-check" id="tt-comment-wrap"><input type="checkbox" id="tt-comment" onchange="ttValidate()"> Comment</label>
@@ -650,13 +664,14 @@
                     <label class="tt-check tt-vid-only" id="tt-stitch-wrap"><input type="checkbox" id="tt-stitch" onchange="ttValidate()"> Stitch</label>
                   </div>
                   <div class="tt-note" id="tt-interact-note" style="display:none"></div>
-                  <label>Disclose post content</label>
-                  <label class="tt-check"><input type="checkbox" id="tt-disclose" onchange="ttValidate()"> This post promotes a brand, product or service</label>
+                  <label class="tt-switch" for="tt-disclose"><input type="checkbox" role="switch" id="tt-disclose" onchange="ttValidate()"><span class="tt-track" aria-hidden="true"></span><span>Disclose post content</span></label>
+                  <div class="tt-note" style="margin-top:0">Turn this on to disclose that this post promotes yourself, a third party, or both.</div>
                   <div id="tt-disclose-opts" style="display:none;margin-left:4px">
                     <label class="tt-check"><input type="checkbox" id="tt-yourbrand" onchange="ttValidate()"> Your brand</label>
-                    <div class="tt-sub">You are promoting yourself or your own business. Your post will be labeled "Promotional content".</div>
+                    <div class="tt-sub">You are promoting yourself or your own business.</div>
                     <label class="tt-check"><input type="checkbox" id="tt-branded" onchange="ttValidate()"> Branded content</label>
-                    <div class="tt-sub">You are promoting another brand or a third party. Your post will be labeled "Paid partnership".</div>
+                    <div class="tt-sub">You are promoting another brand or a third party.</div>
+                    <div class="tt-note" id="tt-label-note" style="font-weight:600"></div>
                   </div>
                   <div class="tt-preview" id="tt-preview" style="display:none"></div>
                   <div class="tt-consent" id="tt-consent"></div>
@@ -668,11 +683,12 @@
               <div class="optim-out" id="publish-out"></div>
 
               <!-- Send bar: sticks to the bottom of the screen while you're anywhere in the composer -->
+              <div class="tt-note" id="tt-sched-note" style="display:none"></div>
               <div class="action-bar">
                 <span class="step-n">4</span>
                 <input type="date" class="sched-date" id="sched-date" aria-label="Schedule date" onchange="schedDateChanged()">
                 <input type="time" class="sched-date sched-time" id="sched-time" value="09:00" step="300" aria-label="Schedule time (your local time)" title="Your local time">
-                <button class="btn btn-ghost" onclick="schedulePost()">🗓 Schedule</button>
+                <button class="btn btn-ghost" onclick="schedulePost()" id="sched-btn">🗓 Schedule</button>
                 <button class="btn btn-brand" onclick="publishNow()" id="publish-btn">🚀 Publish now</button>
               </div>
             </div>
@@ -2527,6 +2543,17 @@ async function fnErrorMessage(e) {
   return (e && e.message) || String(e);
 }
 
+// Same idea, but returns the whole JSON body the function sent (for error codes), or null.
+async function fnErrorBody(e) {
+  try {
+    if (e && e.context && typeof e.context.json === 'function') {
+      const j = await e.context.json();
+      if (j && typeof j === 'object') return j;
+    }
+  } catch (_) {}
+  return null;
+}
+
 let lastDetect = null;
 function applySuggestedTheme() {
   if (!lastDetect || !lastDetect.suggested) return;
@@ -2997,6 +3024,16 @@ function renderCal() {
   if (attention.length) {
     html += '<div class="cal-h">Needs attention</div>' + attention.map(d => calRow(d, d.status === 'published' ? 'Partly posted' : 'Not posted')).join('');
   }
+  // TikTok posts that were sent but are still processing (checked in the background right after publishing).
+  const ttPending = drafts.filter(d => {
+    const p = d.platform_options && d.platform_options.tiktok_publish;
+    return p && p.publish_id && !TT_TERMINAL.includes(p.status) && Date.parse(d.updated_at || d.created_at) > Date.now() - 3 * 864e5;
+  });
+  if (ttPending.length) {
+    html += '<div class="cal-h">TikTok still processing</div>' + ttPending.map(d =>
+      '<div class="cal-day"><span class="d">Sent</span><span class="t">' + escapeHtml(d.content.length > 70 ? d.content.slice(0, 70) + '…' : d.content) + '</span>' +
+      '<button type="button" class="btn btn-ghost btn-sm" onclick="ttCheckDraft(\'' + d.id + '\', this)">Check status</button></div>').join('');
+  }
   list.innerHTML = html;
 }
 
@@ -3189,6 +3226,7 @@ async function schedulePost() {
   const videoUrl = document.getElementById('draft-video').value.trim();
   const targets = getSelectedPlatforms();
   if (connections.length && !targets.length) { toast('Every platform is unchecked — tick at least one under "Publish to" first.', 'info'); return; }
+  if (!TT_ALLOW_SCHEDULE && targets.includes('tiktok')) { toast(TT_SCHEDULE_NOTE, 'info'); return; }
   if (targets.includes('tiktok') && !ttValidate()) { toast('Almost there — finish the TikTok settings first: ' + ttLastProblem, 'info'); return; }
   const mediaProblem = mediaBusy();
   if (mediaProblem) { toast(mediaProblem, 'info'); return; }
@@ -3237,6 +3275,7 @@ async function publishNow() {
   const btn = document.getElementById('publish-btn');
   const out = document.getElementById('publish-out');
 
+  ttPublishing = true;
   btn.disabled = true; btn.textContent = 'Publishing…';
   out.style.display = 'block';
   out.textContent = 'Saving draft, then publishing…';
@@ -3253,6 +3292,7 @@ async function publishNow() {
   })).select().single();
 
   if (insertErr) {
+    ttPublishing = false;
     btn.disabled = false; btn.textContent = '🚀 Publish now';
     out.innerHTML = 'Error saving draft: ' + escapeHtml(insertErr.message);
     return;
@@ -3274,12 +3314,16 @@ async function publishNow() {
     const anyOk = Object.values(data.results || {}).some(r => r.ok);
     if (anyOk) { playRewardTone(); BPQuest.onPublished(); }
     out.innerHTML = lines.map(l => escapeHtml(l)).join('<br>') || 'No connected accounts to publish to for this cubicle — connect one under the Accounts tab.';
+    // TikTok often needs longer than the publish request waits: keep checking and update the line.
+    const ttRes = (data.results || {}).tiktok;
+    if (ttRes && ttRes.ok && !TT_TERMINAL.includes(ttRes.status)) ttWatchStatus(draftRow.id, lines, out);
   } catch (e) {
     out.innerHTML = 'Not published yet: ' + escapeHtml(BPQuest.friendlyError(null, e.message || String(e))) + ' Your words are still saved in the box.';
   }
 
+  ttPublishing = false;
   btn.disabled = false; btn.textContent = '🚀 Publish now';
-  if (!insertErr) { draftCache[active.id] = { text: '', image: '', video: '' }; discordResetAfterPost(); }
+  if (!insertErr) { draftCache[active.id] = { text: '', image: '', video: '' }; discordResetAfterPost(); ttTitleEdited = false; ttPrefillTitle(); }
   ttValidate();
   await loadDrafts();
 }
@@ -3517,6 +3561,17 @@ let ttInfo = null, ttInfoFor = null, ttLoading = false, ttLastProblem = '';
 const TT_PRIVACY_LABEL = { PUBLIC_TO_EVERYONE: 'Everyone', MUTUAL_FOLLOW_FRIENDS: 'Friends (followers you follow back)', FOLLOWER_OF_CREATOR: 'Followers', SELF_ONLY: 'Only me' };
 // Until TikTok's Direct Post audit passes, TikTok rejects anything but "Only me". Flip to true once approved.
 const TT_AUDITED = false;
+// Scheduled TikTok posts upload later, without the creator confirming TikTok's settings at that moment, which
+// TikTok's reviewers may question. Until the audit passes, TikTok posts publish right away. Flip to true to turn
+// scheduling back on for TikTok (the other platforms are never affected by this switch).
+const TT_ALLOW_SCHEDULE = false;
+const TT_SCHEDULE_NOTE = 'TikTok posts publish right away for now. To schedule this post, untick TikTok under "Publish to" — the other platforms can still be scheduled.';
+let ttPublishing = false, ttTitleEdited = false, ttLoadFail = null;
+const TT_CANT_POST_CODES = ['spam_risk_too_many_posts', 'spam_risk_user_banned_from_posting', 'reached_active_user_cap', 'rate_limit_exceeded'];
+const TT_RECONNECT_CODES = ['access_token_invalid', 'scope_not_authorized', 'not_connected', 'unauthorized'];
+const TT_TERMINAL = ['PUBLISH_COMPLETE', 'FAILED', 'SEND_TO_USER_INBOX'];
+const TT_DISCLOSE_HINT = 'You need to indicate if your content promotes yourself, a third party, or both.';
+const TT_BRANDED_PRIVATE_HINT = 'Branded content visibility cannot be set to private.';
 
 function ttSelected() { return !!document.querySelector('.publish-target-cb[value="tiktok"]:checked'); }
 function ttIsVideo() { return !!composerMedia().vid; }
@@ -3537,7 +3592,7 @@ async function ttLoadCreator() {
   const who = document.getElementById('tt-creator');
   const forId = active.id;
   who.textContent = 'Loading your TikTok account…';
-  ttInfo = null; ttInfoFor = null;
+  ttInfo = null; ttInfoFor = null; ttLoadFail = null;
   try {
     const { data, error } = await sb.functions.invoke('tiktok-creator-info', { body: { cubicle_id: forId } });
     if (error) throw error;
@@ -3550,8 +3605,22 @@ async function ttLoadCreator() {
     ttFillPrivacy();
     ttApplyCreatorLimits();
   } catch (e) {
-    const msg = await fnErrorMessage(e);
-    who.innerHTML = '<span class="tt-warn" style="margin:0">Couldn\'t load your TikTok account: ' + escapeHtml(msg) + '</span>';
+    // Read the reply once: TikTok's error code decides between "try again later" and "reconnect".
+    const body = await fnErrorBody(e);
+    const msg = body ? (body.message || body.error || '') : ((e && e.message) || String(e));
+    const code = body ? String(body.code || body.error || '') : '';
+    const kind = TT_CANT_POST_CODES.includes(code) ? 'cannot_post' : TT_RECONNECT_CODES.includes(code) ? 'reconnect' : 'other';
+    ttLoadFail = { kind, msg };
+    if (kind === 'cannot_post') {
+      who.innerHTML = '<span class="tt-warn" style="margin:0">TikTok says this account can\'t post right now. Please try again later.' +
+        (msg ? ' <span style="font-weight:500">(' + escapeHtml(msg) + ')</span>' : '') + '</span> ' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="ttSync(true)">Check again</button>';
+    } else if (kind === 'reconnect') {
+      who.innerHTML = '<span class="tt-warn" style="margin:0">Your TikTok connection needs a refresh: ' + escapeHtml(msg) + ' Reconnect TikTok under Accounts.</span>';
+    } else {
+      who.innerHTML = '<span class="tt-warn" style="margin:0">Couldn\'t load your TikTok account right now: ' + escapeHtml(msg) + '</span> ' +
+        '<button type="button" class="btn btn-ghost btn-sm" onclick="ttSync(true)">Try again</button>';
+    }
   } finally {
     ttLoading = false;
     ttValidate();
@@ -3591,17 +3660,21 @@ function ttRenderPreview() {
   const cm = composerMedia();
   const vid = cm.vid, img = cm.img;
   document.querySelectorAll('.tt-vid-only').forEach(el => el.style.display = vid ? '' : 'none');
+  ttPrefillTitle();
   if (ttInfo) ttApplyCreatorLimits();
   if (!ttSelected() || (!vid && !img)) { box.style.display = 'none'; box.innerHTML = ''; box.dataset.src = ''; ttValidate(); return; }
   const src = vid || img;
   if (box.dataset.src === src) return;
   box.dataset.src = src;
   box.dataset.duration = cm.duration ? String(cm.duration) : '';
+  box.dataset.durationFailed = '';
   box.style.display = 'block';
   if (vid) {
     box.innerHTML = '<video src="' + escapeHtml(vid) + '" controls muted playsinline preload="metadata"></video>';
     const v = box.querySelector('video');
     v.addEventListener('loadedmetadata', () => { box.dataset.duration = String(v.duration || ''); ttValidate(); });
+    // If this browser can't read the file, don't block forever: the server checks the length too.
+    v.addEventListener('error', () => { box.dataset.durationFailed = '1'; ttValidate(); });
   } else {
     box.innerHTML = '<img src="' + escapeHtml(img) + '" alt="Post preview">';
   }
@@ -3613,6 +3686,7 @@ function ttValidate() {
   const warn = document.getElementById('tt-warn');
   const panel = document.getElementById('tt-panel');
   if (!btn || !panel) return true;
+  ttApplyScheduleGate();
   const disclose = document.getElementById('tt-disclose').checked;
   document.getElementById('tt-disclose-opts').style.display = disclose ? 'block' : 'none';
   if (!disclose) { document.getElementById('tt-yourbrand').checked = false; document.getElementById('tt-branded').checked = false; }
@@ -3625,16 +3699,23 @@ function ttValidate() {
   if (selfOpt) {
     selfOpt.disabled = branded;
     selfOpt.textContent = branded ? 'Only me (not available for branded content)' : TT_PRIVACY_LABEL.SELF_ONLY;
+    selfOpt.title = branded ? TT_BRANDED_PRIVATE_HINT : '';
     if (branded && sel.value === 'SELF_ONLY') sel.selectedIndex = 0;
   }
+  // Native tooltips on <option> are unreliable, so the same words go on the dropdown and in a visible note.
+  sel.title = branded ? TT_BRANDED_PRIVATE_HINT : '';
+  document.getElementById('tt-brand-private-note').style.display = branded ? 'block' : 'none';
 
   const consent = document.getElementById('tt-consent');
   consent.innerHTML = branded
     ? 'By posting, you agree to TikTok\'s <a href="https://www.tiktok.com/legal/page/global/bc-policy/en" target="_blank" rel="noopener">Branded Content Policy</a> and <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.'
     : 'By posting, you agree to TikTok\'s <a href="https://www.tiktok.com/legal/page/global/music-usage-confirmation/en" target="_blank" rel="noopener">Music Usage Confirmation</a>.';
-  if (disclose && (yours || branded)) {
-    consent.innerHTML += ' Your post will be labeled "' + (branded ? 'Paid partnership' : 'Promotional content') + '".';
-  }
+  // TikTok's label prompt, worded for what is being posted ("Your photo/video will be labeled as …").
+  const labelNote = document.getElementById('tt-label-note');
+  const mediaKind = ttIsVideo() ? 'video' : composerMedia().img ? 'photo' : 'photo/video';
+  labelNote.textContent = (disclose && (yours || branded))
+    ? 'Your ' + mediaKind + ' will be labeled as \'' + (branded ? 'Paid partnership' : 'Promotional content') + '\'.'
+    : '';
 
   let problem = '';
   if (ttSelected()) {
@@ -3643,27 +3724,113 @@ function ttValidate() {
     const box = document.getElementById('tt-preview');
     const dur = parseFloat(box.dataset.duration || '');
     if (ttLoading) problem = 'still loading your TikTok account.';
-    else if (!ttInfo) problem = 'your TikTok account couldn\'t be loaded — reconnect TikTok under Accounts.';
+    else if (!ttInfo) problem = ttLoadFail && ttLoadFail.kind === 'cannot_post'
+      ? 'TikTok says this account can\'t post right now. Please try again later.'
+      : ttLoadFail && ttLoadFail.kind === 'reconnect'
+        ? 'your TikTok connection needs a refresh — reconnect TikTok under Accounts.'
+        : 'your TikTok account couldn\'t be loaded right now. Try again in a few minutes.';
     else if (!vid && !img) problem = 'TikTok needs a photo or video — attach one above.';
     else if (!sel.value) problem = 'choose who can see this post.';
     else if (!TT_AUDITED && sel.value !== 'SELF_ONLY') problem = branded
       ? 'branded content can post once TikTok approves BrandParent. Turn off "Branded content" for now.'
       : 'until TikTok approves BrandParent, only "Only me" posts go through. Pick "Only me" for now.';
     else if (disclose && !yours && !branded) problem = 'you turned on "Disclose post content" — pick "Your brand", "Branded content", or both.';
+    else if (vid && !dur && ttInfo.max_video_post_duration_sec && !box.dataset.durationFailed) problem = 'still reading this video\'s length…';
     else if (vid && dur && ttInfo.max_video_post_duration_sec && dur > ttInfo.max_video_post_duration_sec) problem = 'this video is ' + Math.round(dur) + 's — this account can post up to ' + ttInfo.max_video_post_duration_sec + 's.';
   }
   ttLastProblem = problem;
   warn.style.display = problem ? 'block' : 'none';
   warn.textContent = problem ? 'Before publishing to TikTok: ' + problem : '';
-  btn.disabled = !!problem;
-  btn.title = problem ? 'Finish the TikTok settings first' : '';
+  // Blocked, but not "disabled": a disabled button never shows its hover text. publishNow() re-checks
+  // ttValidate() on every click, so a blocked Publish still can't post.
+  btn.classList.toggle('tt-blocked', !!problem);
+  btn.setAttribute('aria-disabled', problem ? 'true' : 'false');
+  if (!ttPublishing) btn.disabled = false;
+  btn.title = !problem ? ''
+    : (ttSelected() && disclose && !yours && !branded) ? TT_DISCLOSE_HINT
+    : 'Finish the TikTok settings first';
   return !problem;
+}
+
+// Hides nothing, but turns Schedule off (with a note) while TikTok is ticked, until TT_ALLOW_SCHEDULE is true.
+function ttApplyScheduleGate() {
+  const schedBtn = document.getElementById('sched-btn');
+  const note = document.getElementById('tt-sched-note');
+  if (!schedBtn || !note) return;
+  const blocked = !TT_ALLOW_SCHEDULE && ttSelected();
+  schedBtn.disabled = blocked;
+  schedBtn.title = blocked ? 'TikTok posts publish right away for now' : '';
+  note.style.display = blocked ? 'block' : 'none';
+  note.textContent = blocked ? TT_SCHEDULE_NOTE : '';
+}
+
+// The TikTok Title box starts from the post text (first line, max 90 characters, for photos) and is then the
+// creator's to edit; once they type in it, we stop overwriting it.
+function ttPrefillTitle() {
+  const el = document.getElementById('tt-title');
+  if (!el || !ttSelected()) return;
+  const isVid = ttIsVideo();
+  const max = isVid ? 2200 : 90;
+  el.maxLength = max;
+  if (!ttTitleEdited) {
+    const raw = (document.getElementById('draft').value || '').trim();
+    el.value = (isVid ? raw : raw.split('\n')[0]).slice(0, max);
+  } else if (el.value.length > max) {
+    el.value = el.value.slice(0, max);
+  }
+  document.getElementById('tt-title-note').textContent = 'Up to ' + max + ' characters. It starts from your post text; change it however you like.';
+}
+
+// ---- TikTok follow-up status (TikTok can take minutes to finish processing) ----
+let ttWatchRun = 0;
+async function ttFetchStatus(draftId) {
+  try {
+    const { data, error } = await sb.functions.invoke('tiktok-post-status', { body: { draft_id: draftId } });
+    if (error) throw error;
+    return data;
+  } catch (_) { return null; }
+}
+function ttStatusLine(r) {
+  if (r.status === 'PUBLISH_COMPLETE') return '✓ TikTok: posted — live on your profile.';
+  if (r.status === 'SEND_TO_USER_INBOX') return '✓ TikTok: sent to your TikTok inbox to finish posting.';
+  if (r.status === 'FAILED') return '✗ ' + (friendlyPublishError('tiktok: ' + (r.fail_reason || 'TikTok could not publish this post.'))[0] || 'TikTok could not publish this post.');
+  return '✓ TikTok: still processing — checking again…';
+}
+// Re-checks every 5s, slowing to 15s, for about 3 minutes, and rewrites the TikTok line in the result box.
+async function ttWatchStatus(draftId, lines, out) {
+  const run = ++ttWatchRun;
+  const idx = lines.findIndex(l => /TikTok/.test(l));
+  if (idx < 0) return;
+  let waited = 0, delay = 5000;
+  while (waited < 180000 && run === ttWatchRun) {
+    await new Promise(res => setTimeout(res, delay));
+    waited += delay; delay = Math.min(Math.round(delay * 1.5), 15000);
+    if (run !== ttWatchRun) return;
+    const r = await ttFetchStatus(draftId);
+    if (!r) continue;
+    lines[idx] = ttStatusLine(r);
+    out.innerHTML = lines.map(l => escapeHtml(l)).join('<br>');
+    if (TT_TERMINAL.includes(r.status)) { loadDrafts(); return; }
+  }
+  if (run === ttWatchRun) {
+    lines[idx] = '✓ TikTok: still processing. It can take a few more minutes — check "TikTok still processing" next to the composer.';
+    out.innerHTML = lines.map(l => escapeHtml(l)).join('<br>');
+    loadDrafts();
+  }
+}
+async function ttCheckDraft(draftId, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
+  const r = await ttFetchStatus(draftId);
+  if (!r) toast('Couldn\'t reach TikTok just now. Try again in a minute.', 'info');
+  else toast(ttStatusLine(r).replace(/^[✓✗]\s*/, ''), r.status === 'FAILED' ? 'error' : 'info', { title: 'TikTok status' });
+  await loadDrafts();
 }
 
 function ttPlatformOptions(targets) {
   if (!targets || !targets.includes('tiktok')) return null;
   const disclose = document.getElementById('tt-disclose').checked;
   return { tiktok: {
+    title: document.getElementById('tt-title').value.trim().slice(0, ttIsVideo() ? 2200 : 90),
     privacy_level: document.getElementById('tt-privacy').value,
     disable_comment: !document.getElementById('tt-comment').checked,
     disable_duet: !document.getElementById('tt-duet').checked,
@@ -3678,6 +3845,8 @@ function ttResetAfterPost() {
   if (!sel) return;
   sel.selectedIndex = 0;
   ['tt-comment', 'tt-duet', 'tt-stitch', 'tt-disclose', 'tt-yourbrand', 'tt-branded'].forEach(id => { document.getElementById(id).checked = false; });
+  ttTitleEdited = false;
+  document.getElementById('tt-title').value = '';
   ttRenderPreview();
   ttValidate();
 }

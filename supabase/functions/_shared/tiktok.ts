@@ -11,6 +11,7 @@
 //    image_url / video_url fields). Up to 4 photos become one photo post.
 //  - Uses the creator's choices saved on the draft (platform_options.tiktok).
 import { Image } from "https://deno.land/x/imagescript@1.3.0/mod.ts";
+import { mp4Info } from "./media.ts";
 
 const API = "https://open.tiktokapis.com/v2";
 export const TT_MEDIA_BASE = "https://brandparent.app/tt-media/";
@@ -22,7 +23,16 @@ export type TikTokOptions = {
   disable_stitch?: boolean;
   brand_content_toggle?: boolean; // "Branded content" (paid partnership)
   brand_organic_toggle?: boolean; // "Your brand"
+  title?: string;                 // the creator's own TikTok title (falls back to the post text when absent)
 };
+
+/** Server-side twin of the browser check: the video must fit this creator's max_video_post_duration_sec. */
+export function checkVideoDuration(durationSec: number | null | undefined, maxSec: number | undefined): void {
+  if (typeof durationSec !== "number" || !isFinite(durationSec) || !maxSec) return;
+  if (durationSec > maxSec + 0.5) {
+    throw new Error(`tiktok_duration_check_failed: This video is ${Math.round(durationSec)}s, but this TikTok account can post videos up to ${maxSec}s.`);
+  }
+}
 
 const FRIENDLY: Record<string, string> = {
   access_token_invalid: "TikTok connection expired — disconnect and reconnect TikTok for this brand.",
@@ -137,27 +147,55 @@ export async function stagePhoto(svc: any, bytes: Uint8Array, contentType: strin
   return TT_MEDIA_BASE + path;
 }
 
-async function pollStatus(token: string, publishId: string, maxMs = 25000): Promise<{ status: string; fail_reason?: string; post_ids?: unknown[] }> {
+export type TikTokStatus = { status: string; fail_reason?: string; post_ids?: unknown[] };
+
+/** TikTok publish states that will not change any more. */
+export const TIKTOK_TERMINAL_STATUSES = ["PUBLISH_COMPLETE", "FAILED", "SEND_TO_USER_INBOX"];
+
+/** One status check for a publish_id (used by the follow-up function `tiktok-post-status`). Throws on a TikTok error. */
+export async function tiktokPublishStatus(token: string, publishId: string): Promise<TikTokStatus> {
+  const resp = await fetch(`${API}/post/publish/status/fetch/`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
+    body: JSON.stringify({ publish_id: publishId }),
+  });
+  const data = await resp.json().catch(() => ({}));
+  const code = data?.error?.code;
+  if (!resp.ok || (code && code !== "ok")) throw tiktokErr(code || "status_fetch_failed", data);
+  const d = data?.data || {};
+  return { status: d.status || "PROCESSING", fail_reason: d.fail_reason, post_ids: d.publicaly_available_post_id };
+}
+
+// Polls inside the publish request: 2s, 3s, 4.5s, 6.75s… (capped at 8s) for up to maxMs. Anything still
+// processing after that is followed up later with tiktokPublishStatus (the app re-checks via tiktok-post-status).
+async function pollStatus(token: string, publishId: string, maxMs = 25000): Promise<TikTokStatus> {
   const start = Date.now();
-  let last: any = { status: "PROCESSING" };
+  let last: TikTokStatus = { status: "PROCESSING" };
+  let delay = 2000;
   while (Date.now() - start < maxMs) {
-    await new Promise((res) => setTimeout(res, 2500));
-    const resp = await fetch(`${API}/post/publish/status/fetch/`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" },
-      body: JSON.stringify({ publish_id: publishId }),
-    });
-    const data = await resp.json().catch(() => ({}));
-    last = data?.data || last;
-    const s = last?.status;
-    if (s === "PUBLISH_COMPLETE" || s === "FAILED" || s === "SEND_TO_USER_INBOX") break;
+    await new Promise((res) => setTimeout(res, delay));
+    delay = Math.min(Math.round(delay * 1.5), 8000);
+    try { last = await tiktokPublishStatus(token, publishId); } catch { /* keep polling; the follow-up check will report a persistent error */ }
+    if (TIKTOK_TERMINAL_STATUSES.includes(last.status)) break;
   }
-  return { status: last?.status || "PROCESSING", fail_reason: last?.fail_reason, post_ids: last?.publicaly_available_post_id };
+  return last;
+}
+
+/** Remembers the publish_id and last known status on the draft (inside platform_options, so no migration is needed). */
+export async function recordTikTokPublish(svc: any, draft: any, publishId: string, st: TikTokStatus): Promise<void> {
+  try {
+    const platform_options = {
+      ...(draft.platform_options || {}),
+      tiktok_publish: { publish_id: publishId, status: st.status, fail_reason: st.fail_reason || null, checked_at: new Date().toISOString() },
+    };
+    draft.platform_options = platform_options;
+    await svc.from("drafts").update({ platform_options }).eq("id", draft.id);
+  } catch (_) { /* best effort: the post itself already went out */ }
 }
 
 // ---------- publish ----------
 export type TikTokMediaInput =
-  | { video: () => Promise<{ bytes: Uint8Array; contentType: string }> }
+  | { video: () => Promise<{ bytes: Uint8Array; contentType: string }>; duration?: number }
   | { images: Array<() => Promise<{ bytes: Uint8Array; contentType: string }>> };
 
 export async function publishToTikTokFull(
@@ -168,6 +206,10 @@ export async function publishToTikTokFull(
 ): Promise<{ publish_id: string; status: string; note?: string }> {
   const opts: TikTokOptions = (draft.platform_options && draft.platform_options.tiktok) || {};
   const caption = String(draft.content || "").trim();
+  // The creator's own Title field wins; older drafts without one keep using the post text.
+  const hasTitle = typeof opts.title === "string";
+  const videoTitle = (hasTitle ? opts.title! : caption).trim().slice(0, 2200);
+  const photoTitle = (hasTitle ? opts.title! : caption.split("\n")[0]).trim().slice(0, 90);
   if (!media || ("images" in media && media.images.length === 0)) {
     throw new Error("tiktok_needs_media: TikTok posts need a photo or video — add one to this draft first.");
   }
@@ -183,6 +225,7 @@ export async function publishToTikTokFull(
   if (info.privacy_level_options.length && !info.privacy_level_options.includes(opts.privacy_level)) {
     throw tiktokErr("privacy_level_option_mismatch", { chosen: opts.privacy_level, allowed: info.privacy_level_options });
   }
+  if ("video" in media) checkVideoDuration(media.duration, info.max_video_post_duration_sec); // before downloading the file
   const disableComment = info.comment_disabled ? true : !!opts.disable_comment;
   const brand = { brand_content_toggle: !!opts.brand_content_toggle, brand_organic_toggle: !!opts.brand_organic_toggle };
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json; charset=UTF-8" };
@@ -194,6 +237,8 @@ export async function publishToTikTokFull(
     try { ({ bytes, contentType: ct } = await media.video()); }
     catch (e) { throw new Error("tiktok_video_fetch_error: couldn't read this draft's video (" + String((e as Error)?.message || e).slice(0, 200) + ")."); }
     const size = bytes.byteLength;
+    // Duration wasn't on the draft (e.g. a pasted video link): read it from the file itself before uploading.
+    if (media.duration === undefined) { try { checkVideoDuration(mp4Info(bytes).duration, info.max_video_post_duration_sec); } catch (e) { if (String((e as Error)?.message).startsWith("tiktok_duration")) throw e; } }
     if (size > 250 * 1024 * 1024) throw new Error("tiktok_video_too_large: keep TikTok videos under 250MB.");
     const MIN = 5 * 1024 * 1024, MAXC = 64 * 1024 * 1024;
     let chunkSize = size, total = 1;
@@ -207,7 +252,7 @@ export async function publishToTikTokFull(
       headers,
       body: JSON.stringify({
         post_info: {
-          title: caption.slice(0, 2200),
+          title: videoTitle || undefined,
           privacy_level: opts.privacy_level,
           disable_comment: disableComment,
           disable_duet: info.duet_disabled ? true : !!opts.disable_duet,
@@ -251,7 +296,7 @@ export async function publishToTikTokFull(
       headers,
       body: JSON.stringify({
         post_info: {
-          title: caption.split("\n")[0].slice(0, 90),
+          title: photoTitle || undefined,
           description: caption.slice(0, 4000),
           privacy_level: opts.privacy_level,
           disable_comment: disableComment,
@@ -269,6 +314,7 @@ export async function publishToTikTokFull(
   }
 
   const st = await pollStatus(token, publishId);
+  await recordTikTokPublish(svc, draft, publishId, st);
   if (st.status === "FAILED") throw tiktokErr(st.fail_reason || "publish_failed", st);
   return {
     publish_id: publishId,
