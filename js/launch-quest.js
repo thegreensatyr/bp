@@ -40,7 +40,7 @@
                  done: "Now it knows how you sound. Every caption starts from your voice, not a template.",
                  cta: 'Start the interview' },
       connect: { title: 'Connect one account', time: 'about 2 min',
-                 todo: 'TikTok is one click. Bluesky and Discord take a copy-paste — we walk you through it.',
+                 todo: 'TikTok and Facebook & Instagram are one click. Bluesky and Discord take a copy-paste — we walk you through it.',
                  done: 'Connected. One less tab to juggle.',
                  cta: 'Connect an account' },
       second:  { title: 'Add your second brand', time: 'about 1 min',

@@ -259,6 +259,8 @@
   .tt-check.off{opacity:.45}
   .tt-sub{font-size:.76rem;color:var(--muted);margin:2px 0 0 24px;text-transform:none;letter-spacing:0;font-weight:400}
   .tt-preview{margin-top:10px;max-width:220px;border-radius:10px;overflow:hidden;border:1.5px solid var(--line);background:#000}
+  .tt-preview-grid{display:grid;grid-template-columns:1fr 1fr;gap:2px;background:#000}
+  .tt-preview-grid img{width:100%;aspect-ratio:1/1;max-height:none;object-fit:cover}
   .tt-preview img,.tt-preview video{display:block;width:100%;max-height:320px;object-fit:contain}
   .tt-consent{font-size:.78rem;color:var(--muted);margin-top:12px}
   .tt-consent a{color:var(--brand)}
@@ -393,6 +395,7 @@
   .bg-fold{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
   .danger-fold{margin:28px 2px 0;color:var(--muted)}
 
+  .accounts-tab-link{background:none;border:none;padding:0;font:inherit;color:var(--brand);text-decoration:underline;cursor:pointer}
   /* ---- Accounts tab ---- */
   .connect-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
   .connect-card .field-help{margin:2px 0 12px;font-size:.82rem}
@@ -2800,6 +2803,10 @@ let newCubicleTheme = { background: '#faf7f2', text: '#1c1b2e', headline: COLORS
 let newCubicleLogoFile = null;
 
 function openCubicleModal() {
+  // The first-run tour overlay (z-index 200) sits above this dialog (z-index 100),
+  // so opening the dialog while the tour is showing would block its buttons.
+  const tour = document.getElementById('tour-overlay');
+  if (tour && tour.classList.contains('show')) endTour();
   document.getElementById('m-name').value = '';
   document.getElementById('m-initials').value = '';
   document.getElementById('m-site-url').value = '';
@@ -2968,8 +2975,29 @@ async function createCubicle() {
 
   btn.disabled = false; btn.textContent = 'Create';
   closeCubicleModal();
-  active = data;
+  // Show the new cubicle straight away from the row the insert returned, instead of
+  // waiting on (and depending only on) a fresh list read. Mark it active first so
+  // loadCubicles() keeps it selected once the list comes back.
+  const created = Array.isArray(data) ? data[0] : data;
+  if (created && created.id) {
+    if (!cubicles.some(c => c.id === created.id)) cubicles = cubicles.concat([created]);
+    active = created;
+    rememberActive(created.id);
+    document.getElementById('no-cubicles').style.display = 'none';
+    document.getElementById('app-panels').style.display = 'block';
+    renderSidebar();
+    await setBrand(created.id);
+  }
   await loadCubicles();
+  // If the fresh list didn't include the new cubicle (read error or lag), keep it
+  // on screen from the insert result rather than leaving the old view in place.
+  if (created && created.id && !cubicles.some(c => c.id === created.id)) {
+    cubicles = cubicles.concat([created]);
+    document.getElementById('no-cubicles').style.display = 'none';
+    document.getElementById('app-panels').style.display = 'block';
+    renderSidebar();
+    await setBrand(created.id);
+  }
   if (newCubicleLogoFile && !data.logo_url) toast('Your brand is ready — the logo didn\'t upload, though. Add it anytime under Brand & voice.', 'info');
   await BPQuest.onCubicleCreated(data);
 }
@@ -3313,7 +3341,7 @@ async function publishNow() {
     });
     const anyOk = Object.values(data.results || {}).some(r => r.ok);
     if (anyOk) { playRewardTone(); BPQuest.onPublished(); }
-    out.innerHTML = lines.map(l => escapeHtml(l)).join('<br>') || 'No connected accounts to publish to for this cubicle — connect one under the Accounts tab.';
+    out.innerHTML = lines.map(l => escapeHtml(l)).join('<br>') || 'No connected accounts to publish to for this cubicle — ' + ACCOUNTS_TAB_LINK + '.';
     // TikTok often needs longer than the publish request waits: keep checking and update the line.
     const ttRes = (data.results || {}).tiktok;
     if (ttRes && ttRes.ok && !TT_TERMINAL.includes(ttRes.status)) ttWatchStatus(draftRow.id, lines, out);
@@ -3538,7 +3566,7 @@ function renderPublishTargets() {
   const el = document.getElementById('publish-targets');
   if (!el) return;
   if (!connections.length) {
-    el.innerHTML = '<span class="save-note">No accounts connected yet — connect one under the Accounts tab.</span>';
+    el.innerHTML = '<span class="save-note">No accounts connected yet — ' + ACCOUNTS_TAB_LINK + '.</span>';
     ttSync(true);
     return;
   }
@@ -3663,7 +3691,11 @@ function ttRenderPreview() {
   ttPrefillTitle();
   if (ttInfo) ttApplyCreatorLimits();
   if (!ttSelected() || (!vid && !img)) { box.style.display = 'none'; box.innerHTML = ''; box.dataset.src = ''; ttValidate(); return; }
-  const src = vid || img;
+  // Photo posts can carry up to 4 images: preview all of them, not just the first.
+  const photos = (!vid && window.BPMedia && BPMedia.items)
+    ? BPMedia.items().filter(i => i.kind === 'image' && i.status !== 'error' && i.previewUrl).map(i => i.previewUrl).slice(0, 4)
+    : [];
+  const src = vid || (photos.length > 1 ? photos.join('|') : img);
   if (box.dataset.src === src) return;
   box.dataset.src = src;
   box.dataset.duration = cm.duration ? String(cm.duration) : '';
@@ -3675,6 +3707,8 @@ function ttRenderPreview() {
     v.addEventListener('loadedmetadata', () => { box.dataset.duration = String(v.duration || ''); ttValidate(); });
     // If this browser can't read the file, don't block forever: the server checks the length too.
     v.addEventListener('error', () => { box.dataset.durationFailed = '1'; ttValidate(); });
+  } else if (photos.length > 1) {
+    box.innerHTML = '<div class="tt-preview-grid">' + photos.map((u, i) => '<img src="' + escapeHtml(u) + '" alt="Photo ' + (i + 1) + ' of ' + photos.length + '">').join('') + '</div>';
   } else {
     box.innerHTML = '<img src="' + escapeHtml(img) + '" alt="Post preview">';
   }
@@ -4158,6 +4192,13 @@ async function toggleTutorials() {
   tutorialsEnabled = document.getElementById('tutorial-toggle-input').checked;
   if (!session) return;
   await sb.from('profiles').update({ tutorials_enabled: tutorialsEnabled }).eq('id', session.user.id);
+}
+
+// "connect one under the Accounts tab" links in the composer jump straight to that tab.
+const ACCOUNTS_TAB_LINK = '<button type="button" class="accounts-tab-link" onclick="goToAccountsTab()">connect one under the Accounts tab</button>';
+function goToAccountsTab() {
+  const tab = document.querySelector('.tab[data-panel="connections"]');
+  if (tab) { showPanel('connections', tab); tab.scrollIntoView({ block: 'nearest' }); }
 }
 
 function showPanel(name, btn) {
